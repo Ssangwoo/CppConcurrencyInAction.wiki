@@ -28,10 +28,10 @@ class spinlock_mutex {
 lock-free로서 data structure의 권한을 주는 동안, 하나 이상의 스레드가 data structure를 동시에 access할 수 있어야한다. 그것들은 동시 작동할 필요가 없다; lock-free queue는 하나의 스레드가 push하고 하나는 pop을 하는 것을 허용할 수 있지만, 만약 두개의 스레드가 동시에 새로운 아이템을 push하려 하면 break한다. 뿐만 아니라 하나의 스레드가 만약 이 작동을 하는 동안 scheduler 도중에 data structure를 액세스 하는 것이 중단 되면, 다른 스레드는 정지된 스레드를 기다리지 않고 작업이 여전히 완료되어야 한다.
 compare/exchange 작업을 data structure에 사용하는 알고리즘은 알고리즘 안에 루프를 가지고 있다. compare/exchange 작업 하는 이유는 다른 스레드가 그 동안에 data를 수정 할 필요가 있다. 이 경우에 코드가 compare/exchange 를 다시 시도하기 전에 그 작업을 일부를 다시 실행하는 것이 필요하다.
 이러한 코드는 만약 다른 스레드가 중지되고 만약 compare/exchange 작업이 결국 성공 한다면 여전히 lock-free를 할 수 있다. 만약 그렇지 않다면, 당신은 spin lock을 필수적으로 가져야한다. spin lock은 nonblocking 이지만 lock-free는 아는다.
-이러한 루프와 Lock-free 알고리즘은 하나의 스레드가 starvation(기아? 굶주림?)의 대상이 되는 결과를 만듭니다. 만약 다른 스레드가 "잘못"된 타이밍에 작업을 수행하는 경우, 첫번째 스레드가 계속 그 작업을 다시 시도하는동안 또 다른 스레드는 진행할 수 있습니다. 이 문제를 피하는 Data structures는 wait-free 뿐만아니라 lock-free입니다.
+이러한 루프와 Lock-free 알고리즘은 하나의 스레드가 starvation(기아? 굶주림?)의 대상이 되는 결과를 만듭니다. 만약 다른 스레드가 "잘못"된 타이밍에 작업을 수행하는 경우, 첫번째 스레드가 계속 그 작업을 다시 시도하는동안 또 다른 스레드는 진행할 수 있습니다. 이 문제를 피하는 Data structures는 wait-free 뿐만아니라 lock-free입니다. 다른 스레드와 충돌 횟수 때문에 재시도의 무제한 횟수를 포함하는 알고리즘은 wait-free를 하지 않는다. wait-free data structure를 정확히 작성하는 것은 매우 어렵다. 모든 스레드가 제한된 수의 단계 내에서 완전히 그 작업을 할 수 있게 보장하기 위해, 당신은 각각의 operation이 single pass에 수행 될 수 있도록, 그리고 하나의 스레드에 의해 수행되는 단계는 다른 스레드에서 작업이 실패할 수 없도록 확신해야한다. 이것은 상당히 더 복잡한 다양한 작업에 대해 전반적인 알고리즘을 만들 수 있다. lock-free 또는 wait-free data structure의 권리는 가지는  것이 얼마나 어려운지 감안할 때, 당신은 이것을 작성하는 꽤 좋은 이유가 필요하다. : 당신은 비용을 능가하는 이익을 확인해야할 필요가 있다. 그러므로 balance에 영향을 미치는 그 점을 검사해보자.
 
 ## Wait-free data structures
-
+wait-free data structure는 부가적인 속성(다른 스레드의 행동에 관계없이, 제한된 수의 step에서, 모든 스레드가 data structure를 액세스는 것을 완료 할 수 있는 속성)을 가진 lock-free data structure이다. 
 ## The pros and cons of lock-free data structures
 # Examples of lock-free data structures
 ## Writing a thread-safe stack without locks
