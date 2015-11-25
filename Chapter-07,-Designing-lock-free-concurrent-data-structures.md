@@ -21,6 +21,9 @@ class spinlock_mutex {
 	}
 };
 ```
+이 코드는 어떤 blocking 함수도 호출하지 않는다; lock()은 test_and_set()함수가 false를 반환할 때까지 단지 루프를 유지한다. 이것은 loop를 도는 'spin'코드가 spin lock이라는 이름을 갖는 이유입니다. 어쨌든, blocking 호출은 없고, 그래서 shared data를 보호하기 위해 이 mutex 코드를 사용하는 어떤 코드는 그래서 결과적으로 nonblocking이다. 이것은 lock-free가 아니다.
+이것은 여전히 mutex이고 단지 하나의 스레드에 의해 한번에 잠금 될 수 있다. lock-free의 정이를 보자, 그러면 너는 어떤 종류의 data structures가 적용 됐는지 볼 수 있다.
+
 ## Lock-free data structures
 ## Wait-free data structures
 ## The pros and cons of lock-free data structures
