@@ -25,7 +25,13 @@ class spinlock_mutex {
 이것은 여전히 mutex이고 단지 하나의 스레드에 의해 한번에 잠금 될 수 있다. lock-free의 정이를 보자, 그러면 너는 어떤 종류의 data structures가 적용 됐는지 볼 수 있다.
 
 ## Lock-free data structures
+lock-free로서 data structure의 권한을 주는 동안, 하나 이상의 스레드가 data structure를 동시에 access할 수 있어야한다. 그것들은 동시 작동할 필요가 없다; lock-free queue는 하나의 스레드가 push하고 하나는 pop을 하는 것을 허용할 수 있지만, 만약 두개의 스레드가 동시에 새로운 아이템을 push하려 하면 break한다. 뿐만 아니라 하나의 스레드가 만약 이 작동을 하는 동안 scheduler 도중에 data structure를 액세스 하는 것이 중단 되면, 다른 스레드는 정지된 스레드를 기다리지 않고 작업이 여전히 완료되어야 한다.
+compare/exchange 작업을 data structure에 사용하는 알고리즘은 알고리즘 안에 루프를 가지고 있다. compare/exchange 작업 하는 이유는 다른 스레드가 그 동안에 data를 수정 할 필요가 있다. 이 경우에 코드가 compare/exchange 를 다시 시도하기 전에 그 작업을 일부를 다시 실행하는 것이 필요하다.
+이러한 코드는 만약 다른 스레드가 중지되고 만약 compare/exchange 작업이 결국 성공 한다면 여전히 lock-free를 할 수 있다. 만약 그렇지 않다면, 당신은 spin lock을 필수적으로 가져야한다. spin lock은 nonblocking 이지만 lock-free는 아는다.
+이러한 루프와 Lock-free 알고리즘은 하나의 스레드가 starvation(기아? 굶주림?)의 대상이 되는 결과를 만듭니다. 만약 다른 스레드가 "잘못"된 타이밍에 작업을 수행하는 경우, 첫번째 스레드가 계속 그 작업을 다시 시도하는동안 또 다른 스레드는 진행할 수 있습니다. 이 문제를 피하는 Data structures는 wait-free 뿐만아니라 lock-free입니다.
+
 ## Wait-free data structures
+
 ## The pros and cons of lock-free data structures
 # Examples of lock-free data structures
 ## Writing a thread-safe stack without locks
