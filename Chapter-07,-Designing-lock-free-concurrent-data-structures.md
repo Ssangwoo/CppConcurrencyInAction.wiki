@@ -4,8 +4,7 @@ test
 ## Types of nonblocking data
 5장으로 돌아가서 우리는 spin lock으로 std:atomic_flag을 이용해서 기본 mutex를 구현했다. 코드는 아래의 listing에서 구현된다.
 
-```class spinlock_mutex
-{
+```class spinlock_mutex {
 	std::atomic_flag flag;
 	public:
 	spinlock_mutex():
