@@ -34,6 +34,9 @@ compare/exchange 작업을 data structure에 사용하는 알고리즘은 알고
 wait-free data structure는 부가적인 속성(다른 스레드의 행동에 관계없이, 제한된 수의 step에서, 모든 스레드가 data structure를 액세스는 것을 완료 할 수 있는 속성)을 가진 lock-free data structure이다. 다른 스레드와 충돌 횟수 때문에 재시도의 무제한 횟수를 포함하는 알고리즘은 wait-free를 하지 않는다. wait-free data structure를 정확히 작성하는 것은 매우 어렵다. 모든 스레드가 제한된 수의 단계 내에서 완전히 그 작업을 할 수 있게 보장하기 위해, 당신은 각각의 operation이 single pass에 수행 될 수 있도록, 그리고 하나의 스레드에 의해 수행되는 단계는 다른 스레드에서 작업이 실패할 수 없도록 확신해야한다. 이것은 상당히 더 복잡한 다양한 작업에 대해 전반적인 알고리즘을 만들 수 있다. lock-free 또는 wait-free data structure의 권리는 가지는  것이 얼마나 어려운지 감안할 때, 당신은 이것을 작성하는 꽤 좋은 이유가 필요하다. : 당신은 비용을 능가하는 이익을 확인해야할 필요가 있다. 그러므로 balance에 영향을 미치는 그 점을 검사해보자.
 
 ## The pros and cons of lock-free data structures
+When it comes down to it, lock-free data structure를 사용하는 주된 이유는 동시성을 최대한 가능하게 하는 것이다. With lock-based containers, there's always the potential for one thread to have to block and wait for another to complete its operation before the first thread can proceed; 상호 배제를 통해 동시성을 예방하는 것은 mutex lock의 전체 목적이다. lock-free data structure는, 몇몇 스레드는 모든 단계와 같이 진행 합니다. wait-free data structure는 모든 스레드는 어떤 다른 스레드가 무엇을 하든 관계없이 앞으로 진행합니다.; 기다릴 필요가 없습니다. 이것은 바람직한 속성을 가지고 있지만 달성하기는 어렵습니다. 이것은 결국 spin lock이 본질적으로 무엇인지 쓰는 것이 너무 쉽습니다.
+lcok-free data structures를 사용하는 두 번째 이유는 robustness(견고성) 때문입니다. 만약 lock을 holding 하는 동안 스레드가 죽으면, 그 data structure는 영원히 파괴됩니다. 하지만 만약 스레드가 lock-free data에 대해 작업 도중에 죽으면 스레드의 data를 제외하고 아무것도 잃지 않습니다.; 다른 스레드는 정상적으로 작동합니다.
+
 
 # Examples of lock-free data structures
 ## Writing a thread-safe stack without locks
