@@ -1,5 +1,6 @@
 Chapter 07, Designing lock-free concurrent data structures
 # Definitions and consequences
+test
 ## Types of nonblocking data
 ## Lock-free data structures
 ## Wait-free data structures
