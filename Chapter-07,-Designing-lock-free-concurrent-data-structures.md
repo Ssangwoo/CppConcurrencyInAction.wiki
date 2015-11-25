@@ -36,6 +36,10 @@ wait-free data structure는 부가적인 속성(다른 스레드의 행동에 �
 ## The pros and cons of lock-free data structures
 When it comes down to it, lock-free data structure를 사용하는 주된 이유는 동시성을 최대한 가능하게 하는 것이다. With lock-based containers, there's always the potential for one thread to have to block and wait for another to complete its operation before the first thread can proceed; 상호 배제를 통해 동시성을 예방하는 것은 mutex lock의 전체 목적이다. lock-free data structure는, 몇몇 스레드는 모든 단계와 같이 진행 합니다. wait-free data structure는 모든 스레드는 어떤 다른 스레드가 무엇을 하든 관계없이 앞으로 진행합니다.; 기다릴 필요가 없습니다. 이것은 바람직한 속성을 가지고 있지만 달성하기는 어렵습니다. 이것은 결국 spin lock이 본질적으로 무엇인지 쓰는 것이 너무 쉽습니다.
 lcok-free data structures를 사용하는 두 번째 이유는 robustness(견고성) 때문입니다. 만약 lock을 holding 하는 동안 스레드가 죽으면, 그 data structure는 영원히 파괴됩니다. 하지만 만약 스레드가 lock-free data에 대해 작업 도중에 죽으면 스레드의 data를 제외하고 아무것도 잃지 않습니다.; 다른 스레드는 정상적으로 작동합니다.
+여기에 flip side는 만약 당신이 data structure를 액세스 하는 스레드를 제외할 수 없으면 , then you must be careful to ensure that the invariants are upheld or choose alternative invariants that can be upheld. 또한 당신은 당신이 작업에 부과하는 순서 제약에 주의 해야합니다. data 경쟁과 관련되어 정의되어 있지 않은 동작을 피하기 위해 당신은 수정을 위해 atomic 작업을 사용해야한다. 그러나 이것 혼자 충분하지 않습니다.; 당신은 올바른 순서로 다른 스레드에 가시적이게 변화하였는지 확인 해야 합니다. 모든 이것들은 locks를 사용하지 않고 thread-safe data structure가 작성하는 것이 locks를 사용하는 것보다 상당히 어렵다는 것을 의미합니다.
+어떠한 locks이 없기 때문에 교착 상태는 lcok-free data structure와 불가능 합니다. 비록 대신 live locks의 가능성이 있습니다. live lock은 두개의 스레드가 각각의 data structure를 변경하려고 시도하면 발생합니다, 하지만 다른 스레드로 인한 각 스레드의 변경은 작업이 재시작하는 것을 필요로 합니다. 그러므로 두 스레드의 loop를 돌거나 다시 시도하세요.
+좁은 틈에 통과하려는 두 사람을 상상해봅시다. 만약 둘이 한번에 간다면, 그들은 막히게 되고, 그들은 다시 나와 시도해야한다. 누군가가 먼저 도착하지 않는한(협상을 하던 빠르게 오던, 순전히 운에의해서던), 그 cycle은 반복될 것이다.
+ 이 간단한 예와 같이, live locks는 스레드의 스케쥴링에 정확히 의존하기 때문에 일반적으로 짧게 살아 있을 것이다. They therefore sap performance rather than cause long-term problems. 하지만 they're still something to watch out for. 정의로서 wait-free 코드는 작업을 수행하는데 필요한 단계수에 항상 상한이 있기 때문에 live lock에게 허용할 수 없다. 이 flip side 알고리즘은 선택적인 것보다 더 복잡하며(?), 아마도 더 많은 단계가 필요하다. 다른 스레드가 data structure를 액세스 하지 않더라도.
 
 
 # Examples of lock-free data structures
