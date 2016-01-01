@@ -55,6 +55,37 @@ lock-free 코드로 보이는 어떤 플랫폼은 실제로 C++ 표준 라이브
 So, back to the beginning with the simplest of data structures: a stack.
 
 ## Writing a thread-safe stack without locks
+stack의 기본적인 전제는 비교적 간단하다 : node는 역순으로 검색 된다.(Last In First Out) 그러므로 스택에 값이 추가되면 확인하는 것이 중요하다, 이것은 안전하게 다른 스레드에 의해 즉시 검색을 할 수 있다, 그리고 하나의 스레드가 주어진 값을 반환하는지 확인하는 것이 중요하다. 간단한 스택은 linked list이다.; head pointer는 (다음 것을 검색할)첫 번째 노드를 식별하고, 그리고 각각의 노드는 다음 노드를 차례로 가리킨다.
+이러한 방식에서 노드 추가는 비교적 간단하다 :
+1. 새 노드 생성
+2. 현제 head node의 다음 pointer 설정
+3. node를 가리키도록 head node 설정
+
+이 단일-스레드 환경에서는 잘 작동하지만, 만약 다른 스레드가 stack을 수정하는 경우 충분하지 않다. 결정적으로, 만약 두 개의 스레드가 node를 추가한다면, 2단계와 3단계 사이의 경쟁 조건이 있다 :당신의 스레드가 2단계에서 head의 값을 읽고 3단계에서 head의 값을 업데이트할 때 두 번째 스레드는 head값을 수정할 수 있다. 다른 스레드에 의해 변경 되는 것은 버리거나 더 나쁜 결과를 초래한다.
+우리는 이 경쟁 조건을 다루기 전에, head가 너의 새로운 node를 가리키도록 업데이트 이후로 공지하는 것이 중요하다. 그러면 스레드가 node를 읽을 수 있다. 이것은 따라서 head가 그것을 가리키도록 설정하기 전에 당신의 새로운 node가 완전히 준비하는 것이 중요하다. ; 이후엔 node를 수정 할 수 없다. 당신은 atomic compare/exchange 작업을 3단계에서 확인해야한다.(당신이 2단계에서 node를 읽은 이후로 head가 수정되지 않는다는 것을 확인 하기 위해서.) 만약 이 경우, 당신은 loop를 해보고 다시 시도하라. 다음 listing은 어떻게 당신이 locks없이 thread-safe push()를 구현할 수 있는지 보여준다.
+'''c++
+template <typename T>
+class lock_free_stack {
+private :
+    struct node {
+        T data;
+        node* next;
+
+        node(T const& data_) :
+            data(data_)
+        {}
+    };
+
+    std::atomic<node*> head;
+public :
+    void push(T const& data) {
+        node* const new_node = new node(data);
+        new_node->next = head.load();
+        while(!head.compare_exchange_weak(new_node->next, new_node));
+    }
+};
+'''
+
 ## Stopping those perky leaks:managing memory in lock-free data structures
 ## Detecting nodes that can't be reclaimed using hazard pointers
 ## Detecting nodes in use with reference counting
