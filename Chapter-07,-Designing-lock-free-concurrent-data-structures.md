@@ -121,11 +121,11 @@ template <typename T>
 class lock_free_stack {
 private :
    struct node {
-      std::shared_ptr<t> data;
+      std::shared_ptr<t> data;                  <- (1) Data is now held by pointer
       node* next;
 
       node(T const& data_) :
-         data(std::make_shared<t>(data_))
+         data(std::make_shared<t>(data_))      <- (2) Create std::shared_ptr for newly allocated T
       {}
    };
    std::atomic<node*> head;
@@ -138,15 +138,19 @@ public :
    }
    std::shared_ptr<T> pop() {
       node* old_head = head.load();
-      while(old_head &&
+      while(old_head &&                     <- (3) cheak old_head is not a null pointer before you dereference it
          !head.compare_exchange_weak(old_head, old_head->next));
-      return old_head > old_head->data : std::shared_ptr<t>();
+      return old_head > old_head->data : std::shared_ptr<t>();      <- (4)
    }
 };
 ```
+data는 이제 pointer로 유지된다(1). 당신은 node 생성자에서 data를 heap에 할당해야한다(2). 당신은 또한 compare_exchange_weak() 루프에서 old_head를 역참조 하기 전에 null pointer를 확인해야한다(3). 마지막으로, 당신은 너의 node와 관련된 data를 반환하는 것(만약 return data가 한개라면)과 null pointer가 아닌 것(4) 두 개의 경우 중 하나이다. 이것은 lock-free 이지만 wait-free가 아니다, 만약 compare_exchange_weak()가 실패가 유지되면, push()와 pop()에 있는 while loop가 영원히 이론 loop일 수 있기 때문이다.
+If you have a garbage collector picking up after you (like in managed languages such as C# or Java), 당신은 끝났다; old node는 어떤 스레드로 더 이상 액세스 되지 않기 때문에 수집되고 재활용 될 것이다. 하지만, not many C++ compilers ship with a garbage collector. so you generally have to tidy up after yourself.
+
+## Stopping those perky leaks:managing memory in lock-free data structures
+
 
 -작업 중-
-## Stopping those perky leaks:managing memory in lock-free data structures
 ## Detecting nodes that can't be reclaimed using hazard pointers
 ## Detecting nodes in use with reference counting
 ## Applying the memory model to the lock-free stack  
