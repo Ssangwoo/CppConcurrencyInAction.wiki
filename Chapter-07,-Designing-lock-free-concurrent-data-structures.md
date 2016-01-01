@@ -63,7 +63,7 @@ stack의 기본적인 전제는 비교적 간단하다 : node는 역순으로 �
 
 이 단일-스레드 환경에서는 잘 작동하지만, 만약 다른 스레드가 stack을 수정하는 경우 충분하지 않다. 결정적으로, 만약 두 개의 스레드가 node를 추가한다면, 2단계와 3단계 사이의 경쟁 조건이 있다 :당신의 스레드가 2단계에서 head의 값을 읽고 3단계에서 head의 값을 업데이트할 때 두 번째 스레드는 head값을 수정할 수 있다. 다른 스레드에 의해 변경 되는 것은 버리거나 더 나쁜 결과를 초래한다.
 우리는 이 경쟁 조건을 다루기 전에, head가 너의 새로운 node를 가리키도록 업데이트 이후로 공지하는 것이 중요하다. 그러면 스레드가 node를 읽을 수 있다. 이것은 따라서 head가 그것을 가리키도록 설정하기 전에 당신의 새로운 node가 완전히 준비하는 것이 중요하다. ; 이후엔 node를 수정 할 수 없다. 당신은 atomic compare/exchange 작업을 3단계에서 확인해야한다.(당신이 2단계에서 node를 읽은 이후로 head가 수정되지 않는다는 것을 확인 하기 위해서.) 만약 이 경우, 당신은 loop를 해보고 다시 시도하라. 다음 listing은 어떻게 당신이 locks없이 thread-safe push()를 구현할 수 있는지 보여준다.
-'''c++
+```c++
 template <typename T>
 class lock_free_stack {
 private :
@@ -84,7 +84,7 @@ public :
         while(!head.compare_exchange_weak(new_node->next, new_node));
     }
 };
-'''
+```
 
 ## Stopping those perky leaks:managing memory in lock-free data structures
 ## Detecting nodes that can't be reclaimed using hazard pointers
