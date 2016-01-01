@@ -86,7 +86,64 @@ public :
 };
 ```
 
-이 코드는 깔끔하게 위의 3개의 계획을 매치한다. : 새로운 node 생성(2), node의 당음 pointer를 현재 head에 세팅(3), 새로운 node에 head pointer 설정
+이 코드는 깔끔하게 위의 3개의 계획을 매치한다. : 새로운 node 생성(2), node의 다음 pointer를 현재 head에 세팅(3), 새로운 node에 head pointer 설정(4). 생성자 node에서 node structure 자체의 data를 채워서(1), node가 roll할 준비가 되자마자 그것은 구축되었다고 당신은 확신한다. 당신은 new_node->next에 저장된 헤드 포인터가 여전히 같은 값인지 확인하기 위해 compare_exchange_weak()를 사용한다(3). 그리고 그것을 new_node에 세팅한다. 이 코드의 bit는 또한 compare/exchange 기능의 멋진 부분을 사용한다. :
+만약 이것이 false를 반환하는 경우 비교가 실패했음을 표시한다(예를 들어, head는 다른 스레드에 의해 수정되기 때문에), 값은 현재 head의 값을 갱신했기 때문에 첫 번째 매개변수(new_node->next)로서 제공한다. 컴파일러가 너를 위해 reload하기 때문에 그러므로 당신은 loop를 통해 매번 reload할 필요가 없다. 또한, 당신이 실패에 직접 looping(?)하기 때문에, 당신은 (어떤 아키텍쳐에서 compare_exchange_string보다 더 최적의 코드를 초래할 수 있는) compare_exchange_weak를 사용할 수 있다.(chapter 5)
+당신은 아직 pop()연산이 되지 않을 수 있다, 하지만 당신은 빠르게 push()에 대한 가이드라인을 체크해야한다. 예외를 던질 수 있는 유일한 곳은 node (1)이다. 하지만 이것은 스스루 이후에 clean up하고, list는 아직 수정되지 않았다. 그래서 완벽히 안전하다. 당신은 node의 일부로 저장될 data를 구축했기 때문에, 그리고 당신은 compare_exchange_weak()를 head pointer를 업데이트하기 위해 사용해서, 문제가 되는 경쟁 조건이 없다. 한번 compare/exchange 작업이 성공한 이후로, the node is on the list and ready for the taking. 어떠한 locks이 없고, 그래서 교착상태의 가능성도 없다. 그리고 너의 push() 함수는 훌륭하게 전달된다.
+you have a means of adding data to the stack, you need a way of getting it off again. this is quite simple :
+1. 현재 head의 값을 읽어라
+2. head->next를 읽어라
+3. head를 head-next에 세팅하라
+4. 검색한 node로부터 data를 반환하라
+5. 검색한 node를 지워라
+하지만, 여러 개의 스레드 존재 하에, 간단 하진 않다. 만약 두 개의 스레드가 stack에서 아이템을 지우면, 그것들은 1단계의 head 값과 같이 읽어올 수 있다. 만약 하나의 스레드가, 다른 스레드가 2단계에서 얻어오기 전에, 5단계를 통해 모든 방법으로 진행 되면(if one thread then proceeds all the way through to step 5 before the other gets to step 2), 두 번째 스레드는 허상 pointer를 역참조 할 것이다. lock-free 코드 작성에서 큰 이슈 중 하나이다. 그래서 당신은 5단계를 생략할 것이다, node를 누출할 것이다.
+하지만 이것은 모든 문제를 해결하진 않는다. 다른 문제가 있다. : 만약 두 개의 스레드가 head의 같은 값을 읽어오면, 그것들은 같은 node를 반환할 것이다. 이것은 스택 data structure의 의도를 위반하므로 이것을 피해야한다. 당신은 이 문제를 push()에서 경쟁을 해결한 같은 방법으로 해결 할 수 있다. : compare/exchange를 사용해서 head를 업데이트 해라. 만약 compare/exchange가 실패하면, 새로운 node 중 pushed on 되거나 다른 스레드가 node를 당신이 pop하려고 시도한 것을 pop한다. 어느 쪽이든, 당신은 1단계로 return할 필요가 있다.(compare/exchange 호출이 당신을 위해 head를 다시 읽더라도)
+한번 compare/exchange 호출이 성공하면, 당신은 당신이 stack에서 지정된 node를 pop하는 유일한 스레드인 것을 알것이다. 당신은 안전하게 4단계를 실행해야한다. Here's a first cut at pop():
+
+```c++
+template <typename T>
+class lock_free_stack {
+public :
+   void pop(T& result) {
+      node* old_head = head.load();
+      while(!head.compare_exchange_weak(old_head, old_head->next));
+      result = old_head->data;
+   }
+};
+```
+이것은 좋고 간결하지만, 누출된 node에서 몇 가지 문제가 여전히 존재한다.
+첫 째, 이것은 빈 list에서 작동하지 않는다 : 만약 head가 null pointer라면, 이것은 다음 pointer를 읽으려고 시도하는 정의되지 않는 동작은 원인이다. 이것은 loop에서 nullptr을 확인하고 빈 스택에 예외를 던지거나 성공 또는 실패를 나타내는 bool에 반환 하는 것중 체크를 하면 쉽게 고쳐진다.
+두 번째 문제는 exception-safety 이슈 문제이다. 우리가 다시 thread-safe stack에 첫 번째로 도입할때(chapter 3에서), 당신은 어떻게 객체를 반환하는지 봤다. 만약 return 값을 복사할 때 예외가 발생하는 경우, 값을 잃는다. 그 경우에, 결과에 대한 참조를 전달하는 것은 적절한 해결책이였다. 당신은 예외가 발생된다면 stack이 변경되지 않는 것을 확인할 수 있기 때문이다. 
+Unfortunately, here you don’'t have that luxury; 당신은 당신이 유일하게 (node가 이미 큐에서 제거되어 있는 것을 의미하는)node를 반환하는 유일한 스레드인 것을 알기 때문에 안전하게 데이터를 복사 할수 있다. 따라서, 참조로 return 값을 목표에 전달하는 것은 더이상 장점이 아니다. : 당신은 뿐만아니라 value로 반환할 수 있다. 만약 당신이 값을 안전하게 반환하길 원하면, 당신은 3장에서 다른 옵션을 사용해야한다. : return a (smart) pointer to the data value
+만약 당신이 smart pointer를 반환하면, 당신은 반환 값이 없다는 것을 나타내기 위해 nullptr을 반환할 수 있다, 하지만 이것은 data가 heap에 할당되는 것이 필요하다. 만약 당신이 heap에 pop()의 일부를 할당한다면, 당신은 여전히 다 낫지 않다. heap 할당이 예외를 던질 수 있기 때문이다. 대신, 당신은 당신이 data를 stack에 push()할 때 메모리를 할당할 수 있다.- 당신은 어쨌든 node에 대한 메모리를 할당해야 한다. std::shared_ptr<>를 반환하는 것은 예외가 발생되지 않는다. 그래서 pop()은 이제 안전하다 Putting all this together gives the following code
+
+```c++
+template <typename T>
+class lock_free_stack {
+private :
+   struct node {
+      std::shared_ptr<t> data;
+      node* next;
+
+      node(T const& data_) :
+         data(std::make_shared<t>(data_))
+      {}
+   };
+   std::atomic<node*> head;
+
+public :
+   void push(T const &data) {
+      node* const new_node = new node(data);
+      new_node->next = head.load();
+      while(!head.compare_exchange_weak(new_node->next, new_node));
+   }
+   std::shared_ptr<T> pop() {
+      node* old_head = head.load();
+      while(old_head &&
+         !head.compare_exchange_weak(old_head, old_head->next));
+      return old_head > old_head->data : std::shared_ptr<t>();
+   }
+};
+```
 
 -작업 중-
 ## Stopping those perky leaks:managing memory in lock-free data structures
