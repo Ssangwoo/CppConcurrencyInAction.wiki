@@ -71,7 +71,7 @@ private :
         T data;
         node* next;
 
-        node(T const& data_) :
+        node(T const& data_) :                  <- (1)
             data(data_)
         {}
     };
@@ -79,9 +79,9 @@ private :
     std::atomic<node*> head;
 public :
     void push(T const& data) {
-        node* const new_node = new node(data);
-        new_node->next = head.load();
-        while(!head.compare_exchange_weak(new_node->next, new_node));
+        node* const new_node = new node(data);      <- (2)
+        new_node->next = head.load();               <- (3)
+        while(!head.compare_exchange_weak(new_node->next, new_node));      <- (4)
     }
 };
 ```
