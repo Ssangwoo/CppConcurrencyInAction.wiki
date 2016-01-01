@@ -86,6 +86,9 @@ public :
 };
 ```
 
+이 코드는 깔끔하게 위의 3개의 계획을 매치한다. : 새로운 node 생성(2), node의 당음 pointer를 현재 head에 세팅(3), 새로운 node에 head pointer 설정
+
+-작업 중-
 ## Stopping those perky leaks:managing memory in lock-free data structures
 ## Detecting nodes that can't be reclaimed using hazard pointers
 ## Detecting nodes in use with reference counting
