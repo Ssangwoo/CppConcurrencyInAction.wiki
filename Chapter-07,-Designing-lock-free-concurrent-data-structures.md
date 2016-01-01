@@ -46,6 +46,14 @@ chapter 8에서 살펴보겠지만, 동일한 atomic 변수를 액세스하는 �
 Now let's look at some examples.
 
 # Examples of lock-free data structures
+lock-free data structures를 설계할 때 사용되는 기술의 일부를 설명하기 위해, 우리는 간단한 data structure의 일련의 lock-free를 실행해 보자.
+뿐만 아니라 각각의 예시는 융용한 data structure의 구현을 설명할 것이다.
+나는 lock-free data structure 설계의 특정한 측면을 강조하기 위해 예제를 사용할 것이다.
+이미 언급한 것과 같이 data가 정확한 명령의 다른 스레들에게 표시되는 것을 보장하기 위해서 lock-free data structures는 atomic 작업의 사용과 memory-ordering 보증과 관련된 사용에 의존한다. 처음에 우리는 모든 atomic 작업에 대한 기본 memory_order_seq_cst memory ordering을 사용한다. 그 이유는 모든 memory_order_seq_cst 이 전체 명령을 형성하는 것을 기억하기 때문이다. But for later examples we'll look at reducing some of the ordering constraints to memory_order_acquire, memory_order_release, or even memory_order_relaxed, 이러한 예시중 어느 것도 mutex lock을 직접 사용하지 않지만, it’s worth bearing 
+in mind that only std::atomic_flag is guaranteed not to use locks in the implementation.
+lock-free 코드로 보이는 어떤 플랫폼은 실제로 C++ 표준 라이브러리 구성 내부에 locks를 사용 할 수 있습니다. 이러한 플랫폼에서 간단한 lock-based data structure은 실제로 더 적합할 수 있다. but there’s more to it than that; 구현을 하기전에, 너는 너의 요구사항을 파학하고 그 요구 사항을 충족하는 다양한 옵션의 윤곽을 그려내야 한다.
+So, back to the beginning with the simplest of data structures: a stack.
+
 ## Writing a thread-safe stack without locks
 ## Stopping those perky leaks:managing memory in lock-free data structures
 ## Detecting nodes that can't be reclaimed using hazard pointers
