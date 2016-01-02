@@ -148,6 +148,87 @@ data는 이제 pointer로 유지된다(1). 당신은 node 생성자에서 data�
 If you have a garbage collector picking up after you (like in managed languages such as C# or Java), 당신은 끝났다; old node는 어떤 스레드로 더 이상 액세스 되지 않기 때문에 수집되고 재활용 될 것이다. 하지만, not many C++ compilers ship with a garbage collector. so you generally have to tidy up after yourself.
 
 ## Stopping those perky leaks:managing memory in lock-free data structures
+우리가 처음 pop()을 봤을 때, 우리는 하나의 스레드가 node를 삭제하는 곳에서 다른 한 스레드가 여전히 역참조에 관한 pointer를 보유하는 동안 경쟁조건을 피하기 위해서 node를 누출하기로 선택했다. 하지만, 메모리 누수는 어떤 현명한 C++ Program에서도 허용하지 않는다. 그래서 우리는 그 상황에 대해 무언가를 해야한다.
+기본적인 문제는 당신이 node를 free하는 것을 원하는 것이다. 하지만, 그것은 여전히 다른 pointer를 가지는 스레드가 없는 것을 당신이 확인할 때까지 할 수 없다. 만약 단지 하나의 스레드가 이제까지 특정 스택 인스턴스에 pop()을 호출하는 경우, 성공이 확실하다. push()는 node가 stack에 추가된 이후로 터치할 수 없다. 그래서 pop()에 호출된 스레드는 node를 터치할 수 있는 유일한 스레드여야한다. 그리고 그것은 안전헤가 제거되야한다.
+다른 한편으로는, 만약 당신이 같은 stack 인스턴스에 pop()을 호출된 다중 스레드를 처리할 필요가 없다면, 당신은 노드를 삭제하는 것이 안전할 때 추적할 수 있는 방법이 필요하다. 이것은 본질적으로 단지 노드를위해 특별한 목적을 가진 garbage collector를 작성할 필요가 있다는 것을 의미한다. 이제 좀 무섭운 말이 있다, 까다롭지만 나쁘지 않는. : 당신은 단지 노드를 위해 확인하고, pop()에 액세스된 노드를 체크한다. 당신은 push()에 있는 node들에 대해 걱정할 필요가 없다. 그것들은 stack에 올 때까지 단지 하나의 스레드에서 접근하기 때문이다. 반면 다중 스레드는 pop()에 있는 같은 node를 액세스 해야한다.
+만약 pop()을 호출할 스레드가 없으면, 이것은 현재 삭제를 기다리는 모든 node를 삭제하는데 완벽히 안전하다. 그러므로 당신이 만약 데이터를 추출할 때 '삭제'목록에 노드를 추가하는 경우, 당신은 pop()을 호출할 스레드가 없을 때 그것들을 모두 지울 수 있습니다. pop()을 호출하는 스레드가 없는 것을 어떻게 알 수 있을까. 만약 당신이 entry에 카운터를 증가하고, exit에 카운터를 감소한다면, 이것은 카운터가 0이 될 때 '삭제' 목록에서 node를 삭제하는 것이 안전하다. 당연히 이것은 atomic 카운터를 해야 할 것이다. 그래서 이것은 다중 스레드에서 안전하게 액세스 될 수 있다. 다음 목록은 고쳐진 pop()함수이다.
+
+```c++
+template <typename T>
+class lock_free_stack {
+private :
+   std::atomic<unsigned> threads_in_pop;         <- (1) Atomic variable
+   void try_reclaim(node* old_head);
+public :
+   std::shared_ptr<T> pop() {
+      ++threads_in_pop;                     <- (2) Increase counter before doing anything else
+      node* old_head = head.load();
+      while(old_head &&
+         !head.compare_exchange_weak(old_head, old_head->next));
+      std::shared_ptr<t> res;
+      if(old_head) {
+         res.swap(old_head->data);         <- (3) Reclaim deleted nodes if you can
+      }
+      try_reclaim(old_head);               <- (4) Extract data from node rather than copying pointer
+      return res;
+   }
+};
+```
+
+atomic variable threads_in_pop (1)은 stack에서 item을 팝업하려고 스레드를 계산하기 위해 사용된다. 이것은 pop()의 시작 부분에서 증가하고(2),  try_reclaim() 내부에서 감소합니다, try_reclaim()은 node가 제거된 이후로 호출 된다.(4)
+node 자체의 삭제를 잠재적으로 지연할 예정이기 때문에, node에서 data를 삭제하기 위해 swap()을 사용 할 수 있다(3).
+당신은 이것이 활성 상태가 유지되는 것 보다 더 이상 필요 하지 않을 때, 당신이 여전히 '아직 지워지지 않은' node를 참고하기 때문에 data는 자동적으로 삭제될 것이다.(so that the data will be deleted automatically when you no longer need it rather than it being kept alive because there’s still a reference in a not-yet-deleted node.)
+다음 listing은 try_reclaim()에 실행 되는 것을 보여준다.
+
+```c++
+template <typename T>
+class lock_free_stack {
+private :
+   std::atomic<node*> to_be_deleted;
+
+   static void delete_nodes(node* nodes) {
+      while(nodes) {
+         node* next = nodes->next;
+         delete nodes;
+         nodes = next;
+      }
+   }
+
+   void try_reclaim(node* old_head) {
+      if(threads_in_pop == 1) {                <- (1)
+         node* nodes_to_delete = to_be_deleted.exchange(nullptr);   <- (2) Claim list of to-be-deleted nodes
+         if(!--threads_in_pop) {               <- (3) Are you the only thread in pop()?
+            delete_nodes(nodes_to_delete);
+         }
+         else if (nodes_to_delete) {            <- (5)
+            chain_pending_nodes(nodes_to_delete);      <- (6)
+         }
+         delete old_head;            <- (7)
+      }
+      else {
+         chain_pending_node(old_head);         <- (8)
+         --threads_in_pop;
+      }
+   }
+   void chain_pending_nodes(node* nodes) {
+      node* last = nodes;
+      while(node* const next = last->next) {      <- (9) Follow the next pointer chain to the dend
+         last = next;
+      }
+      chain_pending_nodes(nodes, last);
+   }
+
+   void chain_pending_nodes(node* first, node* last) {
+      last->next = to_be_deleted;               <- (10)
+      while(!to_be_deleted.compare_exchange_weak(last->next, first));   <- (11) Loop to guarantee that last->next is correct
+   }
+
+   void chain_pending_node(node* n) {
+      chain_pending_nodes(n, n);         <- (12)
+   }
+};
+```
+
 
 
 -작업 중-
