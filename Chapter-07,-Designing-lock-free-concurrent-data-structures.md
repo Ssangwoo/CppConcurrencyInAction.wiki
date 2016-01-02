@@ -229,7 +229,12 @@ private :
 };
 ```
 
-
+당신이 node를 되찾기 위해 시도했을 때 만약 thread_in_pop의 카운트가 1 이면(1), 당신은 pop()에서 현재 유일한 스레드이다. 이것은 방금 제거된 node를 삭제하는 것이 안전하다는 것을 의미한다(7). 그리고 이것은 보류중인 node를 삭제하는 것이 안전할 것이다. 만약 카운트가 1이 아니다면, 어떤 node를 삭제하는 것도 안전하지 않다. 그랫 ㅓ당신은 보류 중인 목록에 node를 추가해야한다(8). threads_in_pop이 1이라고 가정해 보자. 당신은 이제 대기 중인 node를 회수하는데 시도해야한다. ; 만약 그렇지 않는다면 당신이 stack을 파괴할 때 까지 그것들은 대기 중일 것이다. 이렇게 하려면, 당신은 먼저 atomic exchange 작업에 직접 list를 요구해야한다(2). 그리고 threads_in_pop의 카운트를 감소해야한다(3). 만약 감소 후 카운트가 제로라면, 당신은 다른 스레드가 대기 중인 node의 list에서 액세스 할 수 없는 것을 안다.
+새로운 대기 node가 있을 수 있다. 하지만 이제 당신은 그것들에 대해 귀찮아 하지 않아도 된다. 그것이 안전하게 너의 list에 회수되는 한. 그런 다음 list를 아래로 반복 처리하고 그것들을 삭제하는 delete_nodes를 호출할 수 있다(4).?
+만약 카운터가 감소 후 zero가 아니라면, node를 회수하는 것은 안전하지 않다. 그래서 만약 (5)와 같은 어떤 것들이 있다면, 삭제 대기 중인 노드 목록에 그것들을 다시 연결해야한다(6).
+이것은 만약 data structure를 동시 액세스하는 다중 스레드가 있는 경우 발생할 수 있다.
+다른 스레드는 첫 번재 thread_in_pop의 테스트와 list의 'claiming'에서 pop()을 호출했을 수 있다. 잠재적으로 list에 새로운 node를 추가하는 것은 여전히 하나 또는 다른 스레드 중 그 이상에 의해 액세스 된다. 7.1에서 스레드 C는 node Y를 to_be_deleted 목록에 추가했다. 심지어 스레드 B는 여전히 old_head로 참조하는 경우에도 스레드 C는 이러한 시도를 할 것이고 그다음 pointer를 읽을 것이다. 스레드 A는 그러므로 node를 삭제할 수 없다. thread B에 대해 잠재적으로 정의되지 않는 동작의 원인이 아니면.
+보류중인 list에 삭제 대기 node를 묶는 것은, 당신은 nodes에서 그것들을 함께 연결하는 것 까지 next pointer를 재사용한다. In the case of relinking an existing chain back onto the list, 당신은 chain의 끝을 찾아서 traverse(횡단)한다(9) 마지막 node의 next pointer와 현재 to_be_delete_pointer를 교체한다(10). 그리고 새로운 to_be_deleted pointer로 chain에서 첫 번째 node를 저장한다(11). 당신은 당신이 다른 스레드에 의해 추가된 어떤 node를 누출하지 않는 것을 확인하기 위해서 compare_exchange_weak를 사용해야한다. 만약 이 것이 변경되면 chain 끝에서 next poi
 
 -작업 중-
 ## Detecting nodes that can't be reclaimed using hazard pointers
