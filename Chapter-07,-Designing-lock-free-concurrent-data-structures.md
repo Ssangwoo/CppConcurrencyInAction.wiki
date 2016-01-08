@@ -238,10 +238,10 @@ private :
 이것은 pop()에 스레드가 없는 적절한 quiescent points 가 있는 low-load 상황에서 합리적으로 잘 작동한다. 하지만 이것은 잠재적으로 일시적인 상황이다. 이것은 당신이 회수를 하기 전에 threads_in_pop 카운트가 제로로 감소하는 테스트를 할 필요가 있는 이유이다(3). 그리고 이것은 방금 제거된 node를 삭제하기 전에 이 테스트가 발생하는 이유이다(7). node가 삭제되는 것은 잠재적으로 시간이 많이 소요되는 작업이고, 당신은 다른 스레드가 가능한 작게 list를 수정 가능한 윈도우를 원한다. 긴 시간에 스레드가 첫 번째로 발견한 threads_in_pop과 동일하게 할 때와(1), node를 삭제하려는 시도 사이에 다른 스레드가 pop()에 호출 될 더 많은 기회가 있다. 그리고 threads_in_pop은 더 이상 (1)과 같지 않다. 그러므로 실제로 삭제되는 것으로부터 방지하는 node이다.
 과부화 상황에서, 대기 상태(quiescent state)가 되지 않을 수도 있습니다, because other threads have entered pop(), before all the threads initally in pop() have left. 이런 시나리오에선, to_be_deleted list는 제한 없이 증가할 것이고, 만약 어떤 개기 시간이 있지 않다면, 본질적으로 메모리가 다시 누수 될 것이다. 당신은 node를 회수하기 위한 대체 매커니즘을 찾아야한다. 매커니즘의 요점은 더 많은 스레드가 특정 node에 액세스 되지 않고, 그리고 그것이 회수되지 않을때 확인하는 것이다. 지금까지 추론할 수 있는 가장 쉬운 메커니즘은 hazard pointer의 사용이다.
 
-![figure 7.1](C:\Users\Administrator\Desktop\figure7.1.png)
+(figure 7.1 이미지 어떻게 올리지..)
+## Detecting nodes that can't be reclaimed using hazard pointers
 
 -작업 중-
-## Detecting nodes that can't be reclaimed using hazard pointers
 ## Detecting nodes in use with reference counting
 ## Applying the memory model to the lock-free stack  
  memory ordering 을 변경하기전에 연산을 검토하고 필요한 관계에 대해 확인할 필요가 있다. 돌아가서 이 필요한 관계를 제공할수 있는 최소한의 memory ordering 을 찾아야 한다. 이것을 하기 위해서는 여러 다른 시나리오에서 쓰레드들의 관점에서 상황을 살펴보아야 한다. 최대한 간단한 시나리오는 한 쓰레드가 stack 에 data item 을 push() 을 수행하고 약간의 시간후에 다른 쓰레드에서 data item 을 pop() 을 수행하는 상황이다. 여기서 부터 시작해보자.  
