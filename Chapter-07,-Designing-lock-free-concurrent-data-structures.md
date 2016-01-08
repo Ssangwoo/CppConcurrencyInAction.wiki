@@ -240,8 +240,28 @@ private :
 
 (figure 7.1 이미지 어떻게 올리지..)
 ## Detecting nodes that can't be reclaimed using hazard pointers
+hazard pointer의 용어는 Maged Michael에 의해 발견한 기술에 대한 참조이다. 그것들은 다른 스레드에 의해 참조 될 수 있는 node를 지우는 것은 위험하기 때문에 그렇게 불린다. 만약 다른 스레드가 실제로 그 node에 대한 참조를 유지하고, 참조를 통해 node를 액세스 하기 위해 진행하면, 당신은 작업을 정의하지 않은 것이다. 기본적인 idea는 다른 스레드가 지우고자 하는 object를 스레드가 액세스 하는 것이다. 먼저 object를 참조할 수 있는 hazard pointer를 세팅한다. 그리고 다른 스레드에 object를 삭제하는 것은 실제로 위험하다고 알린다. object가 더 이상 필요하지 않으면 hazard pointer가 클리어 된다. Oxford/Cambridge 보트 경기가 시작될 때 사용되는 비슷한 메커니즘을 봤을 것이다. : 각 보트의 콕스(방향타를 조종하며 팀의 리듬을 컨트롤하며 주행의 책임을 지는 선장격인 비조수)는 그들이 준비되지 않은 것을 손을 들어 나타낼 수 있다. 각 콕스가 그들의 손을 올리는 동안, 심판을 경주를 시작할 수 없다. 만약 두 콕스가 손을 아래로 내리면, 경기가 시작된다, 하지만 경기가 시작되지 않거나, 그들의 상황이 준비되지 않았다고 생각하면 콕스가 손을 다시 올린다. 만약 스레드가 object를 지우길 바란다면, 이것은 hazard 포인터를 먼저 체크할 것이다. 시스템에 다른 스레드가 속해있는지. 만약 hazard pointer의 무엇도 object를 참조하지 않는다면 안전하게 제거된다. 그렇지 않으면 나중에까지 남아야한다. 정기적으로 남아있는 object 목록은 삭제될 수 있는지 체크된다.
+이러한 high level에서 설명했던 것처럼, 이것은 비교적 간단한 말이다. 그럼 C++에선 어떻게 해야할까?
+첫 번째로 당신은 당신이 액세스하는 객체에 hazard pointer 스스로 pointer를 저장할 위치가 필요하다.이 위치는 다른 스레드가 쓸 수 있을 것이고, 당신은 data structure에 접근할 수 있는 각각의 스레드들 중 하나가 필요할 것이다. 그것들은 올바르고 효율적이게 할당하는 것은 도전(모험)일 수 있다. so you'll leave that for late and assume you have a function get_hazard_pointer_for_current_thread() that returns a reference to your hazard pointer. 당신은 pointer를 읽을 때 당신이 역참조 하려고 하는 pointer를 읽을 때 - 이 경우 head 값은 list에 있어야함 - 이것을 설정하는 것이 필요하다.
+
+```c++
+std::shared_ptr<T> pop() {
+   std::atomic<void*>& hp = get_hazard_pointer_for_current_thread();
+   node* old_head = head.load();      <- (1)
+   node* temp;
+   do {
+      temp = old_head;
+      hp.store(old_head);            <- (2)
+      old_head = head.load();
+   } while(old_head != temp);         <- (3)
+   // ...
+}
+```
+당신은 node가 old head pointer를 읽는 사이 삭제되지 않는 것을 확인하기 위해 while loop를 수행해야한다.
 
 -작업 중-
+
+
 ## Detecting nodes in use with reference counting
 ## Applying the memory model to the lock-free stack  
  memory ordering 을 변경하기전에 연산을 검토하고 필요한 관계에 대해 확인할 필요가 있다. 돌아가서 이 필요한 관계를 제공할수 있는 최소한의 memory ordering 을 찾아야 한다. 이것을 하기 위해서는 여러 다른 시나리오에서 쓰레드들의 관점에서 상황을 살펴보아야 한다. 최대한 간단한 시나리오는 한 쓰레드가 stack 에 data item 을 push() 을 수행하고 약간의 시간후에 다른 쓰레드에서 data item 을 pop() 을 수행하는 상황이다. 여기서 부터 시작해보자.  
