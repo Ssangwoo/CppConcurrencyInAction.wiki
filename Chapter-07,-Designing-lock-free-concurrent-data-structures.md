@@ -293,7 +293,8 @@ std::shared_ptr<T> pop() {
 ```
 
 첫 째, 만약 compare/exchange가 실패한다면, 너는 old_head를 리로드하는 것에 대한 외부 loop 내부의 hazard pointer를 설정하는 loop를 이동하였다(1).(?) 실제로 while loop 내부에 작업을 하기때문에 여기에 compare_exchange_strong()을 사용했다. : compare_exchange_weak()의 거짓 실패는 불필요하게 hazard pointer를 재설정하는 결과를 초래한다. 이 hazard pointer가 너의 old_head를 역참조 하기 전에 정확하게 설정되어 있는지 확인한다. Once you’ve claimed the node as yours, 당신은 당신의 hazard pointer를 clear할 수 있다(2). 만약 당신이 node를 얻었다면, 당신은 다른 스레드에 속하는 hazard pointer를 확인해야한다. 만약 스레드가 hazard pointer를 참조하고 있다면(3). 그러면 아직 지울 수 없다. 그래서 당신은 그것을 나중에 회수할 list에 넣어야한다(4). 그렇지 않으면 당신은 그것을 바로 삭제할 수 있다(5). 마지막으로 당신은 당신이 reclaim_later()에 호출한 모든 node를 확인하기 위해 호출(call)에 넣어야한다. 만약 그 node를 참조하는 어떤 hazard pointer가 더 이상 없을 경우, 당신은 그것들을 안전하게 지울 수 있다(6). 여전히 두드러진(?) hazard pointer가 있는 모든 node는 다음 스레드가 pop()을 호출하는 동안 남아있을 것이다.
-당연히 이 새로운 함수(functions_get_hazard_pointer_for_current_thread(), reclaim_later(), outstanding_hazard_pointers_for(), and delete_nodes_with_no_hazards())에 많은 세부 사항이 숨겨져 있을 것이다. 
+당연히 이 새로운 함수(functions_get_hazard_pointer_for_current_thread(), reclaim_later(), outstanding_hazard_pointers_for(), and delete_nodes_with_no_hazards())에 많은 세부 사항이 숨겨져 있을 것이다. - so let's draw back the curtain and look at how they work.
+hazard pointer 인스턴스를 get_hazard_pointer_for_current_thread()에 사용되는 스레드에 할당하기 위한 정확한 방식은 프로그램 로직에 대한 문제가 되지 않는다.(이것은 효율성에 영향을 미칠 것 같지만 나중에 보자.) 이제 너는 간단한 구조로 할 것이다. : 스레드 아이디와 pointer의 고정된 크기의 배열. get_hazard_pointer_for_current_thread()는 첫 번째 free slot을 찾기 위해 배열을 통해 검색하고, 현재 스레드의 ID에 해당 slot의 ID 항목을 설정한다. 스레드가 exits 할 때, 슬롯은 std::thread::id() 기본 구성에 ID 항목을 재설정 함으로써 해제된다. 아래 코드에서 이것을 보여준다.
 
 -작업 중-
 
