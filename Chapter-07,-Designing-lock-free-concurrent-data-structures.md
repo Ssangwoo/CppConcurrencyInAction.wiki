@@ -296,6 +296,50 @@ std::shared_ptr<T> pop() {
 당연히 이 새로운 함수(functions_get_hazard_pointer_for_current_thread(), reclaim_later(), outstanding_hazard_pointers_for(), and delete_nodes_with_no_hazards())에 많은 세부 사항이 숨겨져 있을 것이다. - so let's draw back the curtain and look at how they work.
 hazard pointer 인스턴스를 get_hazard_pointer_for_current_thread()에 사용되는 스레드에 할당하기 위한 정확한 방식은 프로그램 로직에 대한 문제가 되지 않는다.(이것은 효율성에 영향을 미칠 것 같지만 나중에 보자.) 이제 너는 간단한 구조로 할 것이다. : 스레드 아이디와 pointer의 고정된 크기의 배열. get_hazard_pointer_for_current_thread()는 첫 번째 free slot을 찾기 위해 배열을 통해 검색하고, 현재 스레드의 ID에 해당 slot의 ID 항목을 설정한다. 스레드가 exits 할 때, 슬롯은 std::thread::id() 기본 구성에 ID 항목을 재설정 함으로써 해제된다. 아래 코드에서 이것을 보여준다.
 
+```c++
+unsigned const max_hazard_pointers = 100;
+struct hazard_pointer {
+   std::atomic<std::thread::id> id;
+   std::atomic<void*> pointer;
+};
+
+hazard_pointer hazard_pointer[max_hazard_pointers];
+
+class hp_owner {
+   hazard_pointer* ht;
+
+public :
+   hp_owner(hp_owner const&) = delete;
+   hp owner operator=(hp owner const&) = delete;
+   hp_owner() :
+   hp(nullptr) {
+      for(unsigend i=0; i<max_hazard_pointers; ++i) {
+         std::thread::id old_id;
+         if(hazard_pointers[i].id.compare_exchange_strong(old_id, std::this_thread::get_id())) {   <- Try to claim
+                                                                                              ownership of hazard pointer
+            hp = &hazard_pointers[i];
+            break;
+         }
+      }
+      if(!hp) {           <- (1)
+         throw std::retime_error("No hazard pointers avilable");
+      }
+   }
+   std::atomic<void*>& get_pointer() {
+      return hp->pointer;
+   }
+
+   ~hp_owner() {      <- (2)
+      hp->pointer.store(nullptr);
+      hp->id.store(std::thread::id());
+   }
+};
+
+std::atomic<void*>& get_hazard_pointer_for_current_thread() {      <- (3)
+   thread_local static hp_owner hazard;      <- (4) Each thread has its own hazard pointer
+   return hazard.get_pointer();            <- (5)
+}
+```
 -작업 중-
 
 
