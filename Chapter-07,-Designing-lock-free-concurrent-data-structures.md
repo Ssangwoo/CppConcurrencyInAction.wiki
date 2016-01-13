@@ -257,7 +257,43 @@ std::shared_ptr<T> pop() {
    // ...
 }
 ```
-당신은 node가 old head pointer를 읽는 사이 삭제되지 않는 것을 확인하기 위해 while loop를 수행해야한다.
+당신은 node가 old head pointer를 읽는 사이 삭제되지 않는 것을 확인하기 위해 while loop를 수행해야한다. 그리고 hazard pointer를 세팅해야한다(2). 다른 스레드가 알지 않는 이 윈도우 동안, 너는 이 특별한 node를 액세스 해야한다. 다행이도 만약 old head node가 지월질 거라면 head가 스스로 변경되어야한다. 그래서 너는 이것을 체크해야하고 loop를 유지해야한다. 당신이 head pointer가 여전히 (3)에 당신이 hazard pointer를 설정한 것과 같은 값을 갖는 다는 것을 알 때까지. hazard pointer를 사용하는 것은 객체의 참조가 삭제 되어지고 난 후 pinter의 값을 사용하는 것이 안전하다는 사실에 의존하는 것과 같다. (?) 이것은 만약 new와 delete의 기본 기능을 사용한다면 기술적으로 정의되지 않은 행동이다. 그래서 당신은 구현하는 것을 확인하거나 그러한 사용을 허용하는 custom allocator를 사용해야한다.
+이제 너는 너의 hazard pointer를 설정하고 당신의 pop()의 나머지 부분을 진행할 수 있다. 다른 스레드가 node를 당신의 (조작??) 아래 삭제하지 않을거라고 생각하는 것은 안전하다. 아마, 대부분 :
+당신은 old_head를 리로드 할 때마다, 새로운 read pointer의 값을 역참조 하기 전에 hazard pointer를 업데이트 해야한다. 당신이 list에서 node를 추출하고 나면, 당신은 hazard pointer를 clear할 수 있다. 만약 node를 참조하는 hazard pointer가 없다면 당신은 그것을 안전하게 지울 수 있다. : 그렇지 않으면 당신은 나중에 삭제할 node list에 그것을 추가해야한다.
+아래 코드는 pop()의 전체 구현을 보여준다
+
+```c++
+std::shared_ptr<T> pop() {
+   std::atomic<void*>& hp = get_hazard_pointer_for_current_thread();
+   node* old_head = head.load();
+   do {
+      node * temp;
+      do {                  <- (1) Loop until you've set the hazard pointer to head
+         temp = old_head;
+         hp.store(old_head);
+         old_head = head.load();
+      } while(old_head != temp);
+   }
+
+   while(old_head && !head.compare_exchange_strong(old_head, old_head->next));
+   hp.store(nullptr);            <- Clear hazard pointer once you're finished
+   std::shared_ptr<T> res;
+   if(old_head) {
+      res.swap(old_head->data);
+      if(outstanding_hazard_pointers_for(old_head)) {         <- (3) Check for hazard pointers referencing
+                                                                      a node before you delete it
+         reclaim_later(old_head);      <- (4)
+      } else {
+         delete old_head;            <- (5)
+      }
+      delete_nodes_with_no_hazards();      <- (6)
+   }
+   return res;
+}
+```
+
+첫 째, 만약 compare/exchange가 실패한다면, 너는 old_head를 리로드하는 것에 대한 외부 loop 내부의 hazard pointer를 설정하는 loop를 이동하였다(1).(?) 실제로 while loop 내부에 작업을 하기때문에 여기에 compare_exchange_strong()을 사용했다. : compare_exchange_weak()의 거짓 실패는 불필요하게 hazard pointer를 재설정하는 결과를 초래한다. 이 hazard pointer가 너의 old_head를 역참조 하기 전에 정확하게 설정되어 있는지 확인한다. Once you’ve claimed the node as yours, 당신은 당신의 hazard pointer를 clear할 수 있다(2). 만약 당신이 node를 얻었다면, 당신은 다른 스레드에 속하는 hazard pointer를 확인해야한다. 만약 스레드가 hazard pointer를 참조하고 있다면(3). 그러면 아직 지울 수 없다. 그래서 당신은 그것을 나중에 회수할 list에 넣어야한다(4). 그렇지 않으면 당신은 그것을 바로 삭제할 수 있다(5). 마지막으로 당신은 당신이 reclaim_later()에 호출한 모든 node를 확인하기 위해 호출(call)에 넣어야한다. 만약 그 node를 참조하는 어떤 hazard pointer가 더 이상 없을 경우, 당신은 그것들을 안전하게 지울 수 있다(6). 여전히 두드러진(?) hazard pointer가 있는 모든 node는 다음 스레드가 pop()을 호출하는 동안 남아있을 것이다.
+당연히 이 새로운 함수(functions_get_hazard_pointer_for_current_thread(), reclaim_later(), outstanding_hazard_pointers_for(), and delete_nodes_with_no_hazards())에 많은 세부 사항이 숨겨져 있을 것이다. 
 
 -작업 중-
 
