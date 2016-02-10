@@ -247,7 +247,6 @@ private :
 만약 카운터가 감소 후 zero가 아니라면, node를 회수하는 것은 안전하지 않다. 그래서 만약 어떤 것 (5)들이 있다면, 삭제 대기 중인 노드 목록에 그것들을 다시 연결해야한다(6).
 이것은 만약 data structure를 동시 액세스하는 다중 스레드가 있는 경우 발생할 수 있다.
 다른 스레드는 thread_in_pop의 테스트(1)와 list의 'claiming'(2)에서 pop()을 호출했을 수 있다. 잠재적으로 list에 새로운 node를 추가하는 것은 여전히 하나 또는 다른 스레드 중 그 이상에 의해 액세스 되어진다.
--피피티-
 7.1에서 스레드 C는 node Y를 to_be_deleted 목록에 추가했다. 심지어 스레드 B는 여전히 old_head로 참조하는 경우에도 스레드 C는 이러한 시도를 할 것이고 next pointer를 읽을 것이다. 스레드 A는 그러므로 node를 삭제할 수 없다. thread B에 의해 정의되지 않는 동작의 재적인 원인이 아니면.
 pending list에 삭제 대기 node를 묶는 것은, 당신은 nodes에서 그것들을 함께 연결하는 것 까지 next pointer를 재사용한다. list에 다시 기존 chain을 relinking하는  경우에는(In the case of relinking an existing chain back onto the list), 당신은 chain의 끝을 찾아서 traverse(횡단)한다(9) 마지막 node의 next pointer와 현재 to_be_delete_pointer를 교체한다(10). 그리고 새로운 to_be_deleted pointer로 chain에서 첫 번째 node를 저장한다(11). 당신은 당신이 다른 스레드에 의해 추가된 어떤 node를 누출하지 않는 것을 확인하기 위해서 compare_exchange_weak를 사용해야한다. 만약 이 것이 변경되면 chain 끝에서 next pointer를 업데이트 하는데 이점이 있다. list에서 single node를 추가하는 것은 특별한 케이스이다. chain에 추가된 첫 번째 node는 마지막 것과 같다(12).
 이것은 pop()에 스레드가 없는 적절한 quiescent points 가 있는 low-load 상황에서 합리적으로 잘 작동한다. 하지만 이것은 잠재적으로 일시적인 상황이다. 이것은 당신이 회수를 하기 전에 threads_in_pop 카운트가 제로로 감소하는 테스트를 할 필요가 있는 이유이다(3). 그리고 이것은 방금 제거된 node를 삭제하기 전에 이 테스트가 발생하는 이유이다(7). node가 삭제되는 것은 잠재적으로 시간이 많이 소요되는 작업이고, 당신은 다른 스레드가 가능한 작게 list를 수정 가능한 윈도우를 원한다. 긴 시간에 스레드가 첫 번째로 발견한 threads_in_pop과 동일하게 할 때와(1), node를 삭제하려는 시도 사이에 다른 스레드가 pop()에 호출 될 더 많은 기회가 있다. 그리고 threads_in_pop은 더 이상 (1)과 같지 않다. 그러므로 실제로 삭제되는 것으로부터 방지하는 node이다.
@@ -255,7 +254,7 @@ pending list에 삭제 대기 node를 묶는 것은, 당신은 nodes에서 그�
 
 (figure 7.1 이미지 어떻게 올리지..)
 ## Detecting nodes that can't be reclaimed using hazard pointers
-hazard pointer의 용어는 Maged Michael에 의해 발견한 기술에 대한 참조이다. 그것들은 다른 스레드에 의해 참조 될 수 있는 node를 지우는 것은 위험하기 때문에 그렇게 불린다. 만약 다른 스레드가 실제로 그 node에 대한 참조를 유지하고, 참조를 통해 node를 액세스 하기 위해 진행하면, 당신은 작업을 정의하지 않은 것이다. 기본적인 idea는 다른 스레드가 지우고자 하는 object를 스레드가 액세스 하는 것이다. 먼저 object를 참조할 수 있는 hazard pointer를 세팅한다. 그리고 다른 스레드에 object를 삭제하는 것은 실제로 위험하다고 알린다. object가 더 이상 필요하지 않으면 hazard pointer가 클리어 된다. Oxford/Cambridge 보트 경기가 시작될 때 사용되는 비슷한 메커니즘을 봤을 것이다. : 각 보트의 콕스(방향타를 조종하며 팀의 리듬을 컨트롤하며 주행의 책임을 지는 선장격인 비조수)는 그들이 준비되지 않은 것을 손을 들어 나타낼 수 있다. 각 콕스가 그들의 손을 올리는 동안, 심판을 경주를 시작할 수 없다. 만약 두 콕스가 손을 아래로 내리면, 경기가 시작된다, 하지만 경기가 시작되지 않거나, 그들의 상황이 준비되지 않았다고 생각하면 콕스가 손을 다시 올린다. 만약 스레드가 object를 지우길 바란다면, 이것은 hazard 포인터를 먼저 체크할 것이다. 시스템에 다른 스레드가 속해있는지. 만약 hazard pointer의 무엇도 object를 참조하지 않는다면 안전하게 제거된다. 그렇지 않으면 나중에까지 남아야한다. 정기적으로 남아있는 object 목록은 삭제될 수 있는지 체크된다.
+hazard pointer의 용어는 Maged Michael에 의해 발견한 기술에 대한 참조이다. 그것들은 다른 스레드에 의해 참조 될 수 있는 node를 지우는 것은 위험하기 때문에 그렇게 불린다. 만약 다른 스레드가 실제로 그 node에 대한 참조를 유지하고, 참조를 통해 node를 액세스 하기 위해 진행하면, 당신은 작업을 정의하지 않은 것이다. 기본적인 idea는 다른 스레드가 지우고자 하는 object를 스레드가 액세스 하는 것이다. 먼저 object를 참조하기위해 hazard pointer를 세팅한다. 그리고 다른 스레드에 object를 삭제하는 것은 실제로 위험하다고 알린다. object가 더 이상 필요하지 않으면 hazard pointer가 클리어 된다. Oxford/Cambridge 보트 경기가 시작될 때 사용되는 비슷한 메커니즘을 봤을 것이다. : 각 보트의 콕스(방향타를 조종하며 팀의 리듬을 컨트롤하며 주행의 책임을 지는 선장격인 비조수)는 그들이 준비되지 않은 것을 손을 들어 나타낼 수 있다. 각 콕스가 그들의 손을 올리는 동안, 심판을 경주를 시작할 수 없다. 만약 두 콕스가 손을 아래로 내리면, 경기가 시작된다, 하지만 경기가 시작되지 않거나, 그들의 상황이 준비되지 않았다고 생각하면 콕스가 손을 다시 올린다. 만약 스레드가 object를 지우길 바란다면, 이것은 hazard 포인터를 먼저 체크할 것이다. 시스템에 다른 스레드가 속해있는지. 만약 hazard pointer의 무엇도 object를 참조하지 않는다면 안전하게 제거된다. 그렇지 않으면 나중에까지 남아야한다. 정기적으로 남아있는 object 목록은 삭제될 수 있는지 체크된다.
 이러한 high level에서 설명했던 것처럼, 이것은 비교적 간단한 말이다. 그럼 C++에선 어떻게 해야할까?
 첫 번째로 당신은 당신이 액세스하는 객체에 hazard pointer 스스로 pointer를 저장할 위치가 필요하다.이 위치는 다른 스레드가 쓸 수 있을 것이고, 당신은 data structure에 접근할 수 있는 각각의 스레드들 중 하나가 필요할 것이다. 그것들은 올바르고 효율적이게 할당하는 것은 도전(모험)일 수 있다. so you'll leave that for late and assume you have a function get_hazard_pointer_for_current_thread() that returns a reference to your hazard pointer. 당신은 pointer를 읽을 때 당신이 역참조 하려고 하는 pointer를 읽을 때 - 이 경우 head 값은 list에 있어야함 - 이것을 설정하는 것이 필요하다.
 
@@ -272,7 +271,7 @@ std::shared_ptr<T> pop() {
    // ...
 }
 ```
-당신은 node가 old head pointer를 읽는 사이 삭제되지 않는 것을 확인하기 위해 while loop를 수행해야한다. 그리고 hazard pointer를 세팅해야한다(2). 다른 스레드가 알지 않는 이 윈도우 동안, 너는 이 특별한 node를 액세스 해야한다. 다행이도 만약 old head node가 지월질 거라면 head가 스스로 변경되어야한다. 그래서 너는 이것을 체크해야하고 loop를 유지해야한다. 당신이 head pointer가 여전히 (3)에 당신이 hazard pointer를 설정한 것과 같은 값을 갖는 다는 것을 알 때까지. hazard pointer를 사용하는 것은 객체의 참조가 삭제 되어지고 난 후 pinter의 값을 사용하는 것이 안전하다는 사실에 의존하는 것과 같다. (?) 이것은 만약 new와 delete의 기본 기능을 사용한다면 기술적으로 정의되지 않은 행동이다. 그래서 당신은 구현하는 것을 확인하거나 그러한 사용을 허용하는 custom allocator를 사용해야한다.
+당신은 node가 old head pointer를 읽는 사이 삭제되지 않는 것을 확인하기 위해 while 루프 안에서 수행해야한다.(1) 그리고 hazard pointer를 세팅해야한다(2). 다른 스레드가 알지 않는 이 윈도우 동안, 너는 이 특별한 node를 액세스 해야한다. 다행이도 만약 old head node가 지월질 거라면 head가 스스로 변경되어야한다. 그래서 너는 이것을 체크해야하고 loop를 유지해야한다. 당신이 head pointer가 여전히 (3)에 당신이 hazard pointer를 설정한 것과 같은 값을 갖는 다는 것을 알 때까지. hazard pointer를 사용하는 것은 객체의 참조가 삭제 되어지고 난 후 pinter의 값을 사용하는 것이 안전하다는 사실에 의존하는 것과 같다. (?) 이것은 만약 new와 delete의 기본 기능을 사용한다면 기술적으로 정의되지 않은 행동이다. 그래서 당신은 구현하는 것을 확인하거나 그러한 사용을 허용하는 custom allocator를 사용해야한다.
 이제 너는 너의 hazard pointer를 설정하고 당신의 pop()의 나머지 부분을 진행할 수 있다. 다른 스레드가 node를 당신의 (조작??) 아래 삭제하지 않을거라고 생각하는 것은 안전하다. 아마, 대부분 :
 당신은 old_head를 리로드 할 때마다, 새로운 read pointer의 값을 역참조 하기 전에 hazard pointer를 업데이트 해야한다. 당신이 list에서 node를 추출하고 나면, 당신은 hazard pointer를 clear할 수 있다. 만약 node를 참조하는 hazard pointer가 없다면 당신은 그것을 안전하게 지울 수 있다. : 그렇지 않으면 당신은 나중에 삭제할 node list에 그것을 추가해야한다.
 아래 코드는 pop()의 전체 구현을 보여준다
@@ -307,7 +306,7 @@ std::shared_ptr<T> pop() {
 }
 ```
 
-첫 째, 만약 compare/exchange가 실패한다면, 너는 old_head를 리로드하는 것에 대한 외부 loop 내부의 hazard pointer를 설정하는 loop를 이동하였다(1).(?) 실제로 while loop 내부에 작업을 하기때문에 여기에 compare_exchange_strong()을 사용했다. : compare_exchange_weak()의 거짓 실패는 불필요하게 hazard pointer를 재설정하는 결과를 초래한다. 이 hazard pointer가 너의 old_head를 역참조 하기 전에 정확하게 설정되어 있는지 확인한다. Once you’ve claimed the node as yours, 당신은 당신의 hazard pointer를 clear할 수 있다(2). 만약 당신이 node를 얻었다면, 당신은 다른 스레드에 속하는 hazard pointer를 확인해야한다. 만약 스레드가 hazard pointer를 참조하고 있다면(3). 그러면 아직 지울 수 없다. 그래서 당신은 그것을 나중에 회수할 list에 넣어야한다(4). 그렇지 않으면 당신은 그것을 바로 삭제할 수 있다(5). 마지막으로 당신은 당신이 reclaim_later()에 호출한 모든 node를 확인하기 위해 호출(call)에 넣어야한다. 만약 그 node를 참조하는 어떤 hazard pointer가 더 이상 없을 경우, 당신은 그것들을 안전하게 지울 수 있다(6). 여전히 두드러진(?) hazard pointer가 있는 모든 node는 다음 스레드가 pop()을 호출하는 동안 남아있을 것이다.
+첫 째, 만약 compare/exchange가 실패한다면, 너는 old_head를 리로드하는 것에 대한 외부 loop 내부의 hazard pointer를 설정하는 loop로 이동하였다(1).(?) 실제로 while loop 내부에 작업을 하기때문에 여기에 compare_exchange_strong()을 사용했다. : compare_exchange_weak()의 거짓 실패는 불필요하게 hazard pointer를 재설정하는 결과를 초래한다. 이 hazard pointer가 너의 old_head를 역참조 하기 전에 정확하게 설정되어 있는지 확인한다. Once you’ve claimed the node as yours, 당신은 당신의 hazard pointer를 clear할 수 있다(2). 만약 당신이 node를 얻었다면, 당신은 다른 스레드에 속하는 hazard pointer를 확인해야한다. 만약 스레드가 hazard pointer를 참조하고 있다면(3). 그러면 아직 지울 수 없다. 그래서 당신은 그것을 나중에 회수할 list에 넣어야한다(4). 그렇지 않으면 당신은 그것을 바로 삭제할 수 있다(5). 마지막으로 당신은 당신이 reclaim_later()에 호출한 모든 node를 확인하기 위해 호출(call)에 넣어야한다. 만약 그 node를 역참조하는 어떤 hazard pointer가 더 이상 없을 경우, 당신은 그것들을 안전하게 지울 수 있다(6). 여전히 두드러진(?) hazard pointer가 있는 모든 node는 다음 스레드가 pop()을 호출하는 동안 남아있을 것이다.
 당연히 이 새로운 함수(functions_get_hazard_pointer_for_current_thread(), reclaim_later(), outstanding_hazard_pointers_for(), and delete_nodes_with_no_hazards())에 많은 세부 사항이 숨겨져 있을 것이다. - so let's draw back the curtain and look at how they work.
 hazard pointer 인스턴스를 get_hazard_pointer_for_current_thread()에 사용되는 스레드에 할당하기 위한 정확한 방식은 프로그램 로직에 대한 문제가 되지 않는다.(이것은 효율성에 영향을 미칠 것 같지만 나중에 보자.) 이제 너는 간단한 구조로 할 것이다. : 스레드 아이디와 pointer의 고정된 크기의 배열. get_hazard_pointer_for_current_thread()는 첫 번째 free slot을 찾기 위해 배열을 통해 검색하고, 현재 스레드의 ID에 해당 slot의 ID 항목을 설정한다. 스레드가 exits 할 때, 슬롯은 std::thread::id() 기본 구성에 ID 항목을 재설정 함으로써 해제된다. 아래 코드에서 이것을 보여준다.
 
@@ -321,7 +320,7 @@ struct hazard_pointer {
 hazard_pointer hazard_pointer[max_hazard_pointers];
 
 class hp_owner {
-   hazard_pointer* ht;
+   hazard_pointer* hp;
 
 public :
    hp_owner(hp_owner const&) = delete;
@@ -337,7 +336,7 @@ public :
          }
       }
       if(!hp) {           <- (1)
-         throw std::retime_error("No hazard pointers avilable");
+         throw std::runtime_error("No hazard pointers avilable");
       }
    }
    std::atomic<void*>& get_pointer() {
@@ -355,6 +354,8 @@ std::atomic<void*>& get_hazard_pointer_for_current_thread() {      <- (3)
    return hazard.get_pointer();            <- (5)
 }
 ```
+
+get_hazard_pointer_for_current_thread()의 실제 구현은 믿을수 없게 간단하다(3). : 이것은 현제 스레드에 hazard pointer를 저장하는 hp_owner 타입의 thread_local 변수이다. 그리고 그것은 객체에서 pointer를 반환한다(5). 아래와 같이 작동한다 : 첫 째로, 각각의 thread는 이 함수를 호출하고 새로운 hp_owner 인스턴스가 생성된다. 이 새로운 인스턴스 생성자는(1) owner가 없는 항목을 찾고 owner/pointer 쌍의 테이블을 통해 검색한다.
 -작업 중-
 
 
